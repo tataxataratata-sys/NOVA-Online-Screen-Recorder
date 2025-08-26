@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>NOVA Online Screen Recorder</title>
+<meta name="description" content="Full-featured screen recorder with FPS control, mic mixing, and a beautiful UI." />
+<style>
+  :root{
+    --bg: #0b1020;
+    --card: #121933;
+    --card2:#0f1530;
+    --txt:#e8ecff;
+    --muted:#a8b0d9;
+    --acc:#6c9fff;
+    --acc2:#92ffd9;
+    --danger:#ff6b8b;
+    --ok:#61d690;
+    --warn:#ffd166;
+    --ring: 0 0 0 2px rgba(108,159,255,.25), 0 10px 25px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.04);
+    --shadow: 0 10px 30px rgba(0,0,0,.35);
+    --radius: 16px;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;
+    font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Inter, "Helvetica Neue", Arial;
+    color:var(--txt);
+    background:
+      radial-gradient(1200px 600px at 110% -10%, rgba(146,255,217,.08), transparent 50%),
+      radial-gradient(1200px 600px at -10% 120%, rgba(108,159,255,.10), transparent 50%),
+      linear-gradient(180deg, #090d1a 0%, #0b1020 100%);
+    min-height:100svh;
+    display:flex; align-items:center; justify-content:center; padding:24px;
+  }
+  .app{
+    width: min(1100px, 95vw);
+    display:grid; gap:18px;
+    grid-template-columns: 1.2fr .8fr;
+  }
+  @media (max-width: 980px){ .app{ grid-template-columns: 1fr } }
+  .panel{
+    background: linear-gradient(180deg, var(--card) 0%, var(--card2) 100%);
+    border: 1px solid rgba(255,255,255,.06);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    overflow:hidden;
+  }
+  .header{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:18px 20px; border-bottom:1px solid rgba(255,255,255,.06);
+    background: linear-gradient(180deg, rgba(255,255,255,.03), transparent);
+  }
+  .title{font-weight:700; letter-spacing:.2px}
+  .badge{
+    font-size:12px; color:#08121e; background:linear-gradient(180deg,var(--acc2),#80ffd0);
+    padding:6px 10px; border-radius:999px; box-shadow:var(--ring); font-weight:600;
+  }
+  .content{ padding:18px; }
+  .preview{
+    aspect-ratio: 16/9;
+    background: #060a18;
+    border: 1px dashed rgba(255,255,255,.08);
+    border-radius: 12px;
+    display:grid; place-items:center; position:relative; overflow:hidden;
+  }
+  video, canvas{ width:100%; height:100%; object-fit:contain; background:#000; }
+  .overlay-info{
+    position:absolute; bottom:12px; left:12px;
+    display:flex; gap:10px; align-items:center; font-size:12px; color:var(--muted);
+    background: rgba(10,14,32,.55); padding:8px 10px; border-radius:10px; backdrop-filter: blur(6px);
+    border:1px solid rgba(255,255,255,.08)
+  }
+  .dot{ width:10px; height:10px; border-radius:999px; background: var(--danger); box-shadow:0 0 0 0 rgba(255,107,139,.7); animation:pulse 1.6s infinite; }
+  .dot.idle{ background:#586083; animation:none; }
+  @keyframes pulse{ 0%{box-shadow:0 0 0 0 rgba(255,107,139,.6)} 70%{box-shadow:0 0 0 10px rgba(255,107,139,0)} 100%{box-shadow:0 0 0 0 rgba(255,107,139,0)} }
+  .controls{ display:grid; gap:14px; }
+  .row{ display:flex; gap:10px; flex-wrap:wrap; align-items:center }
+  label{ font-size:13px; color:var(--muted); }
+  input[type="text"], select{
+    background:#0b132b; color:var(--txt);
+    border:1px solid rgba(255,255,255,.08);
+    padding:10px 12px; border-radius:12px; outline:none;
+  }
+  input[type="range"]{ width:180px }
+  .btn{
+    appearance:none; border:none; outline:none; cursor:pointer;
+    background: linear-gradient(180deg, #1a2360, #141a49);
+    color:var(--txt); padding:12px 16px; border-radius:14px; font-weight:700;
+    border:1px solid rgba(255,255,255,.08); box-shadow: var(--shadow);
+    display:inline-flex; gap:8px; align-items:center; justify-content:center;
+    transition: transform .06s ease, filter .2s ease, box-shadow .2s ease;
+  }
+  .btn:hover{ filter: brightness(1.08) }
+  .btn:active{ transform: translateY(1px) }
+  .btn.ghost{ background: #0b132b; }
+  .btn.rec{ background: linear-gradient(180deg, #ff7a95, #ff4e75); }
+  .btn.ok{ background: linear-gradient(180deg, #60d58d, #41b874); }
+  .btn.warn{ background: linear-gradient(180deg, #ffd166, #f9bb3c); color:#212121 }
+  .btn.full{ width:100% }
+  .stat{
+    display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:12px;
+    background:#0b132b; border:1px solid rgba(255,255,255,.08); color:var(--muted); font-size:13px;
+  }
+  .grid{ display:grid; gap:12px; grid-template-columns:1fr 1fr; }
+  @media (max-width: 540px){ .grid{ grid-template-columns:1fr } }
+  .footer{
+    padding:14px 18px; border-top:1px solid rgba(255,255,255,.06); display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;
+    background: linear-gradient(180deg, transparent, rgba(255,255,255,.03));
+  }
+  .link{ color:var(--acc); text-decoration:none }
+  .kbd{
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    font-size:12px; padding:2px 6px; border-radius:6px; border:1px solid rgba(255,255,255,.14);
+    background:#0b132b; color:var(--muted);
+  }
+  .switch{
+    --h: 28px;
+    height:var(--h); width:54px; background:#0b132b; border:1px solid rgba(255,255,255,.12); border-radius:999px; position:relative; cursor:pointer;
+  }
+  .switch input{ display:none }
+  .switch .knob{ position:absolute; top:3px; left:3px; width:calc(var(--h) - 6px); height:calc(var(--h) - 6px); background:#586083; border-radius:999px; transition:left .2s ease, background .2s ease; }
+  .switch input:checked + .knob{ left:calc(100% - var(--h) + 3px); background:#7ad1a1 }
+  .tips{ font-size:12px; color:var(--muted) }
+  .chips{ display:flex; gap:8px; flex-wrap:wrap }
+  .chip{ font-size:12px; color:#08121e; background:linear-gradient(180deg,#9ab6ff,#6c9fff); padding:6px 8px; border-radius:999px; border:1px solid rgba(255,255,255,.2) }
+  .mono{ font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+</style>
+</head>
+<body>
+  <div class="app">
+    <!-- Left: Preview -->
+    <section class="panel">
+      <div class="header">
+        <div class="title">Screen Preview</div>
+        <div class="badge">Ready</div>
+      </div>
+      <div class="content">
+        <div class="preview" id="previewBox">
+          <video id="preview" autoplay muted playsinline></video>
+          <canvas id="mixCanvas" hidden></canvas>
+          <div class="overlay-info">
+            <div class="dot idle" id="recDot"></div>
+            <div id="timer">00:00</div>
+            <div class="mono" id="sizeInfo">0.0 MB</div>
+            <div class="mono" id="fpsInfo">0 fps</div>
+          </div>
+        </div>
+      </div>
+      <div class="footer">
+        <div class="chips">
+          <span class="chip">Space = Start / Pause</span>
+          <span class="chip">R = Stop & Save</span>
+          <span class="chip">M = Mute/Unmute Mic</span>
+        </div>
+        <a class="link" href="https://developer.mozilla.org/en-US/docs/Web/API/MediaRecorder" target="_blank" rel="noopener">About MediaRecorder</a>
+      </div>
+    </section>
+
+    <!-- Right: Controls -->
+    <section class="panel">
+      <div class="header">
+        <div class="title">Controls</div>
+      </div>
+      <div class="content controls">
+
+        <div class="grid">
+          <div class="stat"><strong style="color:#fff">Filename</strong>
+            <input id="filename" type="text" placeholder="recording" value="recording" />
+            <span class="mono">.webm / .mp4*</span>
+          </div>
+          <div class="stat"><strong style="color:#fff">Container</strong>
+            <select id="container">
+              <option value="video/webm;codecs=vp9,opus">WebM (VP9)</option>
+              <option value="video/webm;codecs=vp8,opus">WebM (VP8)</option>
+              <option value="video/webm">WebM (browser default)</option>
+              <option value="video/mp4">MP4* (experimental)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="row">
+          <label>Target FPS</label>
+          <input id="fps" type="range" min="5" max="60" value="30" />
+          <div class="mono" id="fpsLabel">30 fps</div>
+        </div>
+
+        <div class="row">
+          <label>Video Bitrate</label>
+          <select id="bitrate">
+            <option value="4000000">4 Mbps</option>
+            <option value="8000000" selected>8 Mbps</option>
+            <option value="12000000">12 Mbps</option>
+            <option value="20000000">20 Mbps</option>
+          </select>
+          <label>Resolution</label>
+          <select id="resolution">
+            <option value="auto" selected>Auto (native)</option>
+            <option value="1280x720">1280 × 720</option>
+            <option value="1920x1080">1920 × 1080</option>
+            <option value="2560x1440">2560 × 1440</option>
+          </select>
+        </div>
+
+        <div class="row">
+          <label>Capture System Audio</label>
+          <label class="switch"><input id="sysAudio" type="checkbox" checked /><span class="knob"></span></label>
+
+          <label>Microphone</label>
+          <label class="switch"><input id="mic" type="checkbox" checked /><span class="knob"></span></label>
+
+          <label>Show Live Preview</label>
+          <label class="switch"><input id="live" type="checkbox" checked /><span class="knob"></span></label>
+        </div>
+
+        <div class="row">
+          <button class="btn rec" id="btnStart">● Start Recording</button>
+          <button class="btn warn" id="btnPause" disabled>Pause</button>
+          <button class="btn ok" id="btnStop" disabled>Stop & Save</button>
+          <button class="btn ghost" id="btnReset" disabled>Reset</button>
+        </div>
+
+        <div class="tips">
+          * MP4 support via MediaRecorder is limited and varies by browser. WebM works everywhere that supports screen capture.<br/>
+          Requires HTTPS or localhost due to browser security.
+        </div>
+      </div>
+    </section>
+  </div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+
+  const el = {
+    preview: $('preview'),
+    mixCanvas: $('mixCanvas'),
+    previewBox: $('previewBox'),
+    recDot: $('recDot'),
+    timer: $('timer'),
+    sizeInfo: $('sizeInfo'),
+    fpsInfo: $('fpsInfo'),
+    filename: $('filename'),
+    container: $('container'),
+    bitrate: $('bitrate'),
+    resolution: $('resolution'),
+    fps: $('fps'),
+    fpsLabel: $('fpsLabel'),
+    sysAudio: $('sysAudio'),
+    mic: $('mic'),
+    live: $('live'),
+    btnStart: $('btnStart'),
+    btnPause: $('btnPause'),
+    btnStop: $('btnStop'),
+    btnReset: $('btnReset')
+  };
+
+  let displayStream = null;
+  let micStream = null;
+  let mixedStream = null;
+  let recorder = null;
+  let chunks = [];
+  let startedAt = 0;
+  let timerInterval = null;
+  let bytesRecorded = 0;
+
+  // Canvas-based framerate control
+  const canvas = el.mixCanvas;
+  const ctx = canvas.getContext('2d');
+  let canvasStream = null;
+  let drawRAF = null;
+  let lastDrawTime = 0;
+
+  function formatTime(ms){
+    const s = Math.floor(ms / 1000);
+    const m = Math.floor(s / 60);
+    const ss = (s % 60).toString().padStart(2,'0');
+    const mm = m.toString().padStart(2,'0');
+    return `${mm}:${ss}`;
+  }
+  function formatBytes(n){
+    return (n / (1024*1024)).toFixed(1) + ' MB';
+  }
+
+  function updateFPSLabel(){
+    el.fpsLabel.textContent = `${el.fps.value} fps`;
+    el.fpsInfo.textContent  = `${el.fps.value} fps`;
+  }
+  el.fps.addEventListener('input', updateFPSLabel);
+  updateFPSLabel();
+
+  function setRecordingUI(active){
+    el.recDot.classList.toggle('idle', !active);
+    el.btnPause.disabled = !active;
+    el.btnStop.disabled  = !active;
+    el.btnReset.disabled = !active;
+    el.btnStart.disabled = active;
+  }
+
+  function stopStreams(...streams){
+    streams.filter(Boolean).forEach(s => s.getTracks().forEach(t => t.stop()));
+  }
+
+  async function pickDisplayStream(){
+    const wantSystemAudio = el.sysAudio.checked;
+    // Try to honor resolution selection via displaySurface constraints (hint only)
+    const res = el.resolution.value;
+    let width, height;
+    if (res !== 'auto'){
+      const [w,h] = res.split('x').map(Number);
+      width = w; height = h;
+    }
+    // getDisplayMedia ignores some constraints, we’ll scale via canvas anyway
+    return await navigator.mediaDevices.getDisplayMedia({
+      video: {
+        width: width || undefined,
+        height: height || undefined,
+        frameRate: 60, // capture high, we downsample via canvas
+        displaySurface: "monitor" // hint
+      },
+      audio: wantSystemAudio // system audio if supported
+    });
+  }
+
+  async function pickMicStream(){
+    if (!el.mic.checked) return null;
+    return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation:true, noiseSuppression:true }, video:false });
+  }
+
+  function buildMixedAudioTrack(displayStream, micStream){
+    // If neither audio needed, return null
+    const hasDisplayAudio = displayStream && displayStream.getAudioTracks().length;
+    const hasMicAudio = micStream && micStream.getAudioTracks().length;
+    if (!hasDisplayAudio && !hasMicAudio) return null;
+
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    const dest = ac.createMediaStreamDestination();
+    // helper
+    const addSource = (stream, gainValue=1.0) => {
+      if (!stream) return;
+      const src = ac.createMediaStreamSource(stream);
+      const gain = ac.createGain();
+      gain.gain.value = gainValue;
+      src.connect(gain).connect(dest);
+    };
+    addSource(displayStream, 1.0);
+    addSource(micStream, 1.0);
+    return dest.stream.getAudioTracks()[0] || null;
+  }
+
+  function startCanvasPipe(srcStream){
+    const fps = parseInt(el.fps.value, 10) || 30;
+
+    const vTrack = srcStream.getVideoTracks()[0];
+    const settings = vTrack.getSettings();
+    const w = settings.width || 1920;
+    const h = settings.height || 1080;
+
+    // If user picked a resolution, scale canvas to that
+    const res = el.resolution.value;
+    let outW = w, outH = h;
+    if (res !== 'auto'){
+      [outW, outH] = res.split('x').map(Number);
+    }
+
+    canvas.width = outW;
+    canvas.height = outH;
+    el.preview.srcObject = el.live.checked ? srcStream : null;
+
+    // Draw frames at target FPS
+    const frameInterval = 1000 / fps;
+    lastDrawTime = 0;
+
+    const tmpVideo = document.createElement('video');
+    tmpVideo.srcObject = srcStream;
+    tmpVideo.muted = true; tmpVideo.playsInline = true; tmpVideo.autoplay = true;
+
+    function draw(ts){
+      drawRAF = requestAnimationFrame(draw);
+      if (!lastDrawTime || (ts - lastDrawTime) >= frameInterval){
+        lastDrawTime = ts;
+        try{
+          ctx.drawImage(tmpVideo, 0, 0, outW, outH);
+        } catch(e){ /* drawing may fail before first frame is ready */ }
+      }
+    }
+    drawRAF = requestAnimationFrame(draw);
+    canvas.hidden = false;
+    canvasStream = canvas.captureStream(fps);
+    return canvasStream.getVideoTracks()[0];
+  }
+
+  function stopCanvasPipe(){
+    if (drawRAF) cancelAnimationFrame(drawRAF);
+    drawRAF = null;
+    canvasStream && canvasStream.getTracks().forEach(t => t.stop());
+    canvasStream = null;
+  }
+
+  function startTimer(){
+    startedAt = Date.now();
+    timerInterval = setInterval(() => {
+      el.timer.textContent = formatTime(Date.now() - startedAt);
+      el.sizeInfo.textContent = formatBytes(bytesRecorded);
+    }, 250);
+  }
+  function stopTimer(){
+    clearInterval(timerInterval);
+    timerInterval = null;
+  }
+
+  function pickSupportedType(preferred){
+    // Choose the first supported MIME in priority order
+    const candidates = [
+      preferred,
+      'video/webm;codecs=vp9,opus',
+      'video/webm;codecs=vp8,opus',
+      'video/webm',
+      'video/mp4' // may fail on most browsers
+    ].filter(Boolean);
+
+    for (const t of candidates){
+      if (MediaRecorder.isTypeSupported(t)) return t;
+    }
+    return ''; // let browser decide
+  }
+
+  async function startRecording(){
+    try{
+      bytesRecorded = 0;
+      chunks = [];
+      displayStream = await pickDisplayStream();
+      micStream = await pickMicStream();
+
+      // Video via canvas for FPS control + optional scaling
+      const videoTrack = startCanvasPipe(displayStream);
+
+      // Audio: mix system + mic
+      const audioTrack = buildMixedAudioTrack(displayStream, micStream);
+
+      mixedStream = new MediaStream([videoTrack].filter(Boolean));
+      if (audioTrack) mixedStream.addTrack(audioTrack);
+
+      const bits = parseInt(el.bitrate.value, 10) || 8000000;
+      const mimeType = pickSupportedType(el.container.value);
+
+      recorder = new MediaRecorder(mixedStream, {
+        mimeType: mimeType || undefined,
+        videoBitsPerSecond: bits,
+        audioBitsPerSecond: 192000
+      });
+
+      recorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0){
+          chunks.push(e.data);
+          bytesRecorded += e.data.size;
+        }
+      };
+      recorder.onstart = () => {
+        setRecordingUI(true);
+        startTimer();
+        el.previewBox.querySelector('.badge').textContent = 'Recording';
+      };
+      recorder.onstop = async () => {
+        setRecordingUI(false);
+        stopTimer();
+        el.recDot.classList.add('idle');
+        el.previewBox.querySelector('.badge').textContent = 'Ready';
+
+        // Build blob and download
+        const ext = (recorder.mimeType || 'video/webm').includes('mp4') ? 'mp4' : 'webm';
+        const blob = new Blob(chunks, { type: recorder.mimeType || 'video/webm' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const name = (el.filename.value || 'recording').replace(/[^\w\-]+/g,'_');
+        a.href = url;
+        a.download = `${name}.${ext}`;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(()=> { URL.revokeObjectURL(url); a.remove(); }, 1000);
+      };
+
+      recorder.start(500); // gather in chunks
+    } catch (err){
+      alert('Failed to start recording:\n' + (err?.message || err));
+      cleanupAll();
+    }
+  }
+
+  function pauseResume(){
+    if (!recorder) return;
+    if (recorder.state === 'recording'){
+      recorder.pause();
+      el.btnPause.textContent = 'Resume';
+      el.btnPause.classList.remove('warn');
+      el.btnPause.classList.add('ok');
+      el.previewBox.querySelector('.badge').textContent = 'Paused';
+      el.recDot.classList.add('idle');
+    } else if (recorder.state === 'paused'){
+      recorder.resume();
+      el.btnPause.textContent = 'Pause';
+      el.btnPause.classList.add('warn');
+      el.btnPause.classList.remove('ok');
+      el.previewBox.querySelector('.badge').textContent = 'Recording';
+      el.recDot.classList.remove('idle');
+    }
+  }
+
+  function stopRecording(){
+    if (!recorder) return;
+    try{ recorder.stop(); } catch(e){}
+    cleanupStreamsOnly();
+  }
+
+  function resetAll(){
+    cleanupAll();
+    el.timer.textContent = '00:00';
+    el.sizeInfo.textContent = '0.0 MB';
+    el.fpsInfo.textContent  = `${el.fps.value} fps`;
+    el.btnPause.textContent = 'Pause';
+    el.btnPause.classList.add('warn');
+    el.btnPause.classList.remove('ok');
+    el.preview.srcObject = null;
+  }
+
+  function cleanupStreamsOnly(){
+    stopCanvasPipe();
+    stopStreams(displayStream, micStream, mixedStream);
+    displayStream = micStream = mixedStream = null;
+  }
+  function cleanupAll(){
+    cleanupStreamsOnly();
+    if (recorder && recorder.state !== 'inactive'){
+      try{ recorder.stop(); } catch(e){}
+    }
+    recorder = null;
+    setRecordingUI(false);
+  }
+
+  // UI bindings
+  el.btnStart.addEventListener('click', startRecording);
+  el.btnPause.addEventListener('click', pauseResume);
+  el.btnStop.addEventListener('click', stopRecording);
+  el.btnReset.addEventListener('click', resetAll);
+
+  // Hotkeys
+  window.addEventListener('keydown', (e) => {
+    if (e.target && ['INPUT','TEXTAREA','SELECT'].includes(e.target.tagName)) return;
+    if (e.code === 'Space'){ e.preventDefault(); if (!recorder) startRecording(); else pauseResume(); }
+    if (e.key.toLowerCase() === 'r'){ e.preventDefault(); stopRecording(); }
+    if (e.key.toLowerCase() === 'm'){ el.mic.checked = !el.mic.checked; }
+  });
+
+  // Live preview toggle
+  el.live.addEventListener('change', () => {
+    if (!displayStream) return;
+    el.preview.srcObject = el.live.checked ? displayStream : null;
+  });
+
+  // Clean up if tab closes
+  window.addEventListener('beforeunload', cleanupAll);
+
+})();
+</script>
+</body>
+</html>
